@@ -71,4 +71,5 @@ pulse:
     instance-id: ${SPANNER_INSTANCE_ID:loyalty}
     database-id: ${SPANNER_DATABASE_ID:loyalty-balances}
     emulator-host: ${SPANNER_EMULATOR_HOST:}
-    read-timeout: 800ms
+    # Leaves room for the Oracle fallback within the 300 ms latency objective.
+    read-timeout: 200ms

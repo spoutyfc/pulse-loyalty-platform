@@ -14,17 +14,22 @@ import org.springframework.kafka.core.KafkaOperations;
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.kafka.support.ExponentialBackOffWithMaxRetries;
+import org.springframework.kafka.support.LoggingProducerListener;
+import org.springframework.kafka.support.ProducerListener;
 import org.springframework.kafka.support.converter.RecordMessageConverter;
 import org.springframework.kafka.support.converter.StringJsonMessageConverter;
+import org.springframework.util.backoff.FixedBackOff;
 
 /**
  * Kafka conventions for every service: JSON on the wire, bounded exponential retry, then a {@code
- * .dlt} topic. Payload conversion failures are never retried.
+ * .dlt} topic. Payload conversion failures are never retried; outages are retried until they end.
  *
  * <p>All services declare the same topics, so start-up order does not decide partition counts.
  */
 @Configuration(proxyBeanMethods = false)
 public class KafkaPlatformConfiguration {
+
+  private static final long OUTAGE_RETRY_MILLIS = 2_000;
 
   @Bean
   KafkaAdmin.NewTopics loyaltyTopics(
@@ -42,17 +47,34 @@ public class KafkaPlatformConfiguration {
     return new StringJsonMessageConverter(objectMapper);
   }
 
+  /** Spring's default also writes the payload to the log, which may contain personal data. */
   @Bean
-  DefaultErrorHandler kafkaErrorHandler(KafkaOperations<Object, Object> operations) {
+  ProducerListener<Object, Object> producerListener() {
+    var listener = new LoggingProducerListener<>();
+    listener.setIncludeContents(false);
+    return listener;
+  }
+
+  @Bean
+  DefaultErrorHandler kafkaErrorHandler(
+      KafkaOperations<Object, Object> operations, OutageClassifier outages) {
     var recoverer =
         new DeadLetterPublishingRecoverer(
             operations,
             (event, failure) ->
                 new TopicPartition(event.topic() + Topics.DEAD_LETTER_SUFFIX, event.partition()));
+    var handler = new DefaultErrorHandler(recoverer, boundedBackOff());
+    var untilRecovered = new FixedBackOff(OUTAGE_RETRY_MILLIS, FixedBackOff.UNLIMITED_ATTEMPTS);
+    handler.setBackOffFunction(
+        (event, failure) -> outages.causedByOutage(failure) ? untilRecovered : null);
+    return handler;
+  }
+
+  private static ExponentialBackOffWithMaxRetries boundedBackOff() {
     var backOff = new ExponentialBackOffWithMaxRetries(4);
     backOff.setInitialInterval(250);
     backOff.setMultiplier(3);
     backOff.setMaxInterval(10_000);
-    return new DefaultErrorHandler(recoverer, backOff);
+    return backOff;
   }
 }
