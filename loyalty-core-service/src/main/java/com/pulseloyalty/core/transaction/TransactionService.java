@@ -20,12 +20,12 @@ import com.pulseloyalty.core.outbox.Outbox;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -117,12 +117,12 @@ public class TransactionService {
   }
 
   @Transactional(readOnly = true)
-  public List<LedgerEntry> history(UUID memberId, long beforeVersion, int limit) {
+  public Slice<LedgerEntry> history(UUID memberId, long beforeVersion, int limit) {
     if (!accounts.existsById(memberId)) {
       throw new MemberNotFoundException(memberId);
     }
     return ledger.findByMemberIdAndLedgerVersionLessThanOrderByLedgerVersionDesc(
-        memberId, beforeVersion, Limit.of(limit));
+        memberId, beforeVersion, PageRequest.ofSize(limit));
   }
 
   private TransactionReceipt earn(LoyaltyAccount account, PurchaseCommand command) {
