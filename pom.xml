@@ -36,6 +36,13 @@
     <java.version>21</java.version>
     <!-- Overrides Spring Boot's version: the Spanner client needs a newer metrics SDK. -->
     <opentelemetry.version>1.68.0</opentelemetry.version>
+    <!-- Security fixes newer than the last Spring Boot 3.5 release (ADR 0005). -->
+    <jackson-bom.version>2.21.10</jackson-bom.version>
+    <netty.version>4.1.142.Final</netty.version>
+    <rabbit-amqp-client.version>5.39.0</rabbit-amqp-client.version>
+    <tomcat.version>10.1.63</tomcat.version>
+    <lz4-java.version>1.17.1</lz4-java.version>
+    <snappy-java.version>1.1.10.13</snappy-java.version>
     <google-cloud-libraries.version>26.97.0</google-cloud-libraries.version>
     <logstash-logback-encoder.version>8.1</logstash-logback-encoder.version>
     <springdoc.version>2.8.14</springdoc.version>
@@ -82,6 +89,16 @@
         <groupId>com.graphql-java</groupId>
         <artifactId>graphql-java-extended-scalars</artifactId>
         <version>${graphql-scalars.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>at.yawk.lz4</groupId>
+        <artifactId>lz4-java</artifactId>
+        <version>${lz4-java.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.xerial.snappy</groupId>
+        <artifactId>snappy-java</artifactId>
+        <version>${snappy-java.version}</version>
       </dependency>
       <dependency>
         <groupId>org.wiremock</groupId>

@@ -1,0 +1,18 @@
+# Findings that do not apply here. Every entry says why and expires, which forces a new look.
+# Spring fixed its three only in Framework 7; docs/adrs/0005 covers staying on Spring Boot 3.
+vulnerabilities:
+  - id: CVE-2026-47884
+    expired_at: 2027-03-31
+    statement: Needs XsltView. The services render JSON only.
+  - id: CVE-2026-47890
+    expired_at: 2027-03-31
+    statement: Needs server-sent events with view fragments. The services have no views.
+  - id: CVE-2026-59313
+    expired_at: 2027-03-31
+    statement: Needs a server-sent event stream. The GraphQL schema has no subscriptions.
+  - id: CVE-2026-111108
+    expired_at: 2027-03-31
+    statement: Exhausts the heap of a broker that parses requests. The services are clients.
+  - id: CVE-2026-111115
+    expired_at: 2027-03-31
+    statement: Exhausts the heap of a broker that parses requests. The services are clients.
