@@ -1,0 +1,4 @@
+# Lets "docker compose up" work from the repository root.
+name: pulse-loyalty
+include:
+  - infrastructure/docker-compose.yml
