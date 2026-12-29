@@ -27,6 +27,7 @@
   <modules>
     <module>platform-commons</module>
     <module>loyalty-core-service</module>
+    <module>loyalty-bff-graphql</module>
     <module>promo-engine-service</module>
     <module>notification-worker</module>
   </modules>
