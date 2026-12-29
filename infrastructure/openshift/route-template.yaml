@@ -1,0 +1,37 @@
+# TLS ends at the OpenShift router; plain HTTP is redirected.
+#
+#   oc process -f route-template.yaml --param=NAME=loyalty-bff-graphql --param=URL_PATH=/graphql | oc apply -f -
+#   oc process -f route-template.yaml --param=NAME=loyalty-core-service --param=URL_PATH=/api/v1/members | oc apply -f -
+apiVersion: template.openshift.io/v1
+kind: Template
+metadata:
+  name: pulse-route
+labels:
+  app.kubernetes.io/part-of: pulse-loyalty
+parameters:
+  - name: NAME
+    required: true
+  - name: URL_PATH
+    description: Only requests below this path are routed
+    required: true
+  - name: HOSTNAME
+    description: Empty lets the cluster generate a host name
+objects:
+  - apiVersion: route.openshift.io/v1
+    kind: Route
+    metadata:
+      name: ${NAME}
+      annotations:
+        haproxy.router.openshift.io/timeout: 15s
+        haproxy.router.openshift.io/hsts_header: max-age=31536000
+    spec:
+      host: ${HOSTNAME}
+      path: ${URL_PATH}
+      to:
+        kind: Service
+        name: ${NAME}
+      port:
+        targetPort: http
+      tls:
+        termination: edge
+        insecureEdgeTerminationPolicy: Redirect

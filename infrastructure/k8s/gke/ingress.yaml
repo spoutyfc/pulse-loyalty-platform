@@ -1,0 +1,45 @@
+# Internal load balancer. The services do not authenticate callers themselves, so the only way in
+# from outside the VPC should be an API gateway that does (see SECURITY.md).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: pulse-api
+  annotations:
+    kubernetes.io/ingress.class: gce-internal
+    kubernetes.io/ingress.allow-http: "false"
+spec:
+  tls:
+    - secretName: pulse-api-tls
+  rules:
+    - host: loyalty.internal.example.com
+      http:
+        paths:
+          - path: /graphql
+            pathType: Exact
+            backend:
+              service:
+                name: loyalty-bff-graphql
+                port:
+                  name: http
+          - path: /api/v1/members
+            pathType: Prefix
+            backend:
+              service:
+                name: loyalty-core-service
+                port:
+                  name: http
+---
+apiVersion: cloud.google.com/v1
+kind: BackendConfig
+metadata:
+  name: pulse-api
+spec:
+  timeoutSec: 15
+  connectionDraining:
+    drainingTimeoutSec: 30
+  healthCheck:
+    type: HTTP
+    requestPath: /readyz
+    port: 8080
+    checkIntervalSec: 10
+    timeoutSec: 5

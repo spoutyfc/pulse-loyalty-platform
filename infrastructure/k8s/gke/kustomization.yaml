@@ -1,0 +1,43 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: pulse-loyalty
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: pulse-loyalty
+    includeTemplates: true
+
+resources:
+  - namespace.yaml
+  - service-accounts.yaml
+  - config-maps.yaml
+  - external-secrets.yaml
+  - loyalty-core-service.yaml
+  - loyalty-bff-graphql.yaml
+  - promo-engine-service.yaml
+  - notification-worker.yaml
+  - ingress.yaml
+  - network-policies.yaml
+  - pod-monitoring.yaml
+
+# Security context, probes, shutdown and spreading are the same for every service.
+patches:
+  - path: deployment-defaults.patch.yaml
+    target:
+      kind: Deployment
+
+# The deploy workflow pins these to the commit that it built.
+images:
+  - name: loyalty-core-service
+    newName: ghcr.io/spoutyfc/pulse-loyalty-platform/loyalty-core-service
+    newTag: main
+  - name: loyalty-bff-graphql
+    newName: ghcr.io/spoutyfc/pulse-loyalty-platform/loyalty-bff-graphql
+    newTag: main
+  - name: promo-engine-service
+    newName: ghcr.io/spoutyfc/pulse-loyalty-platform/promo-engine-service
+    newTag: main
+  - name: notification-worker
+    newName: ghcr.io/spoutyfc/pulse-loyalty-platform/notification-worker
+    newTag: main

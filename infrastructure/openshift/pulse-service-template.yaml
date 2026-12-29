@@ -1,0 +1,129 @@
+# One template for all four services. Process it once per file in env/:
+#
+#   oc process -f pulse-service-template.yaml --param-file=env/loyalty-core-service.env | oc apply -f -
+#
+# Services that customers reach also get route-template.yaml.
+apiVersion: template.openshift.io/v1
+kind: Template
+metadata:
+  name: pulse-service
+  annotations:
+    openshift.io/display-name: PulseLoyalty service
+    description: Builds a PulseLoyalty service from source and runs it
+    tags: java,spring-boot
+labels:
+  app.kubernetes.io/part-of: pulse-loyalty
+  app.kubernetes.io/name: ${NAME}
+parameters:
+  - name: NAME
+    description: Maven module, image and service name
+    required: true
+  - name: GIT_URI
+    value: https://github.com/spoutyfc/pulse-loyalty-platform.git
+  - name: GIT_REF
+    value: main
+  - name: REPLICAS
+    value: "2"
+  - name: MEMORY_REQUEST
+    value: 512Mi
+  - name: MEMORY_LIMIT
+    value: 768Mi
+  - name: CPU_REQUEST
+    value: 250m
+  - name: SECRET_NAME
+    description: Secret with credentials; its keys become environment variables. May be absent.
+    value: none
+objects:
+  - apiVersion: image.openshift.io/v1
+    kind: ImageStream
+    metadata:
+      name: ${NAME}
+    spec:
+      lookupPolicy:
+        local: true
+  - apiVersion: build.openshift.io/v1
+    kind: BuildConfig
+    metadata:
+      name: ${NAME}
+    spec:
+      source:
+        type: Git
+        git:
+          uri: ${GIT_URI}
+          ref: ${GIT_REF}
+      strategy:
+        type: Docker
+        dockerStrategy:
+          dockerfilePath: ${NAME}/Dockerfile
+      output:
+        to:
+          kind: ImageStreamTag
+          name: ${NAME}:latest
+      resources:
+        requests: { cpu: "1", memory: 2Gi }
+        limits: { memory: 3Gi }
+      successfulBuildsHistoryLimit: 3
+      failedBuildsHistoryLimit: 3
+      triggers:
+        - type: ConfigChange
+  - apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: ${NAME}
+      annotations:
+        # Rolls out whenever a build pushes a new image.
+        image.openshift.io/triggers: >-
+          [{"from":{"kind":"ImageStreamTag","name":"${NAME}:latest"},"fieldPath":"spec.template.spec.containers[?(@.name==\"app\")].image"}]
+    spec:
+      replicas: ${{REPLICAS}}
+      selector:
+        matchLabels:
+          app.kubernetes.io/name: ${NAME}
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: ${NAME}
+            app.kubernetes.io/part-of: pulse-loyalty
+        spec:
+          terminationGracePeriodSeconds: 40
+          containers:
+            - name: app
+              image: ${NAME}:latest
+              ports:
+                - { name: http, containerPort: 8080 }
+                - { name: management, containerPort: 8081 }
+              envFrom:
+                - configMapRef: { name: pulse-common }
+                - configMapRef: { name: "${NAME}", optional: true }
+                - secretRef: { name: "${SECRET_NAME}", optional: true }
+              resources:
+                requests: { cpu: "${CPU_REQUEST}", memory: "${MEMORY_REQUEST}" }
+                limits: { memory: "${MEMORY_LIMIT}" }
+              # No runAsUser: the restricted-v2 SCC assigns a random user id in group 0.
+              securityContext:
+                allowPrivilegeEscalation: false
+                runAsNonRoot: true
+                capabilities:
+                  drop: [ALL]
+                seccompProfile:
+                  type: RuntimeDefault
+              startupProbe:
+                httpGet: { path: /livez, port: http }
+                periodSeconds: 5
+                failureThreshold: 36
+              livenessProbe:
+                httpGet: { path: /livez, port: http }
+                periodSeconds: 10
+              readinessProbe:
+                httpGet: { path: /readyz, port: http }
+                periodSeconds: 5
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: ${NAME}
+    spec:
+      selector:
+        app.kubernetes.io/name: ${NAME}
+      ports:
+        - { name: http, port: 8080, targetPort: http }
+        - { name: management, port: 8081, targetPort: management }
