@@ -1,0 +1,37 @@
+spring:
+  application:
+    name: promo-engine-service
+  config:
+    import: classpath:pulse-defaults.yml
+  data:
+    mongodb:
+      uri: ${MONGODB_URI:mongodb://localhost:27017/promotions}
+      auto-index-creation: true
+      uuid-representation: standard
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+        delivery.timeout.ms: 10000
+        request.timeout.ms: 5000
+    consumer:
+      auto-offset-reset: earliest
+    listener:
+      ack-mode: record
+      observation-enabled: true
+    template:
+      observation-enabled: true
+
+management:
+  endpoint:
+    health:
+      group:
+        readiness:
+          include: readinessState,mongo
+
+pulse:
+  # Inserts sample products and promotions that do not exist yet.
+  demo-data:
+    enabled: ${DEMO_DATA_ENABLED:false}

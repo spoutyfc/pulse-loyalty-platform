@@ -27,6 +27,7 @@
   <modules>
     <module>platform-commons</module>
     <module>loyalty-core-service</module>
+    <module>promo-engine-service</module>
   </modules>
 
   <properties>
