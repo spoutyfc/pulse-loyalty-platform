@@ -1,0 +1,15 @@
+# The last matching pattern wins. Owners need write access to the repository.
+*                                   @spoutyfc
+
+/loyalty-core-service/              @spoutyfc
+/loyalty-bff-graphql/               @spoutyfc
+/promo-engine-service/              @spoutyfc
+/notification-worker/               @spoutyfc
+
+# Contracts and schemas: changes here can break other services or stored data.
+/platform-commons/                  @spoutyfc
+**/db/migration/                    @spoutyfc
+**/schema.graphqls                  @spoutyfc
+
+/infrastructure/                    @spoutyfc
+/.github/                           @spoutyfc
