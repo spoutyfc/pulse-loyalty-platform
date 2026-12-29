@@ -41,7 +41,7 @@ jobs:
           cache-to: type=gha,scope=${{ matrix.service }},mode=max
       - name: Scan for fixable critical vulnerabilities
         run: ./scripts/trivy.sh image --severity CRITICAL --ignore-unfixed --exit-code 1 "$IMAGE:$GITHUB_SHA"
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
