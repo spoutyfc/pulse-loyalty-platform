@@ -49,7 +49,7 @@ jobs:
       OKD_VERSION: 4.19.0-okd-scos.0
     steps:
       - uses: actions/checkout@v5
-      - uses: hashicorp/setup-terraform@v3
+      - uses: hashicorp/setup-terraform@v4
       - name: Install kubeconform and oc
         run: |
           mkdir -p "$HOME/bin" && echo "$HOME/bin" >> "$GITHUB_PATH"
