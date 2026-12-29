@@ -45,7 +45,7 @@
     <snappy-java.version>1.1.10.13</snappy-java.version>
     <google-cloud-libraries.version>26.97.0</google-cloud-libraries.version>
     <logstash-logback-encoder.version>8.1</logstash-logback-encoder.version>
-    <springdoc.version>2.8.14</springdoc.version>
+    <springdoc.version>3.3.1</springdoc.version>
     <resilience4j.version>2.3.0</resilience4j.version>
     <graphql-scalars.version>24.0</graphql-scalars.version>
     <wiremock.version>3.13.1</wiremock.version>
