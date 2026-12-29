@@ -1,0 +1,32 @@
+# Adds Splunk Enterprise and sends every service's logs to it over HEC.
+#
+#   Read the Splunk General Terms first: https://www.splunk.com/en_us/legal/splunk-general-terms.html
+#   export SPLUNK_GENERAL_TERMS=--accept-sgt-current-at-splunk-com SPLUNK_PASSWORD=<8+ characters>
+#   docker compose -f infrastructure/docker-compose.yml -f infrastructure/docker-compose.splunk.yml up
+#
+# Splunk Web: http://localhost:8000 (admin / $SPLUNK_PASSWORD), app "PulseLoyalty".
+
+x-splunk-logging: &splunk-logging
+  volumes: ["./observability/splunk/logback-splunk-hec.xml:/etc/pulse/logback-splunk-hec.xml:ro"]
+  environment:
+    LOGGING_CONFIG: /etc/pulse/logback-splunk-hec.xml
+    SPLUNK_HEC_URL: http://splunk:8088
+    SPLUNK_HEC_TOKEN: &hec-token 7d1c5e0a-2f5b-4a53-9a65-0f6f8f1f2f10
+
+services:
+  loyalty-core-service: *splunk-logging
+  loyalty-bff-graphql: *splunk-logging
+  promo-engine-service: *splunk-logging
+  notification-worker: *splunk-logging
+
+  splunk:
+    image: splunk/splunk:9.4
+    environment:
+      SPLUNK_START_ARGS: --accept-license
+      SPLUNK_GENERAL_TERMS: ${SPLUNK_GENERAL_TERMS:?accept the Splunk General Terms, see the comment in this file}
+      SPLUNK_PASSWORD: ${SPLUNK_PASSWORD:?set a password for the Splunk admin user}
+      SPLUNK_HEC_TOKEN: *hec-token
+      SPLUNK_HEC_SSL: "false"
+    ports: ["8000:8000"]
+    volumes: ["./observability/splunk/app:/opt/splunk/etc/apps/pulse_loyalty"]
+    networks: [pulse]

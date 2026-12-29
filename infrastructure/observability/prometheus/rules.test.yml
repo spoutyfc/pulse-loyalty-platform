@@ -1,0 +1,85 @@
+# promtool test rules rules.test.yml
+rule_files:
+  - rules/slo.yml
+  - rules/pipeline.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: A 5 % error rate pages, a clean service does not
+    interval: 1m
+    input_series:
+      - series: 'http_server_requests_seconds_count{application="loyalty-core-service",outcome="SUCCESS"}'
+        values: "0+95x120"
+      - series: 'http_server_requests_seconds_count{application="loyalty-core-service",outcome="SERVER_ERROR"}'
+        values: "0+5x120"
+      - series: 'http_server_requests_seconds_count{application="loyalty-bff-graphql",outcome="SUCCESS"}'
+        values: "0+100x120"
+    promql_expr_test:
+      - expr: pulse:http_error_ratio:rate5m
+        eval_time: 60m
+        exp_samples:
+          - labels: 'pulse:http_error_ratio:rate5m{application="loyalty-core-service"}'
+            value: 0.05
+          - labels: 'pulse:http_error_ratio:rate5m{application="loyalty-bff-graphql"}'
+            value: 0
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: PulseAvailabilityFastBurn
+        exp_alerts:
+          - exp_labels:
+              severity: page
+              application: loyalty-core-service
+            exp_annotations:
+              summary: loyalty-core-service is failing 5% of requests
+              runbook_url: https://github.com/spoutyfc/pulse-loyalty-platform/blob/main/infrastructure/observability/runbooks/slo-burn.md
+
+  - name: The fast-burn alert stops once errors stop
+    interval: 1m
+    input_series:
+      - series: 'http_server_requests_seconds_count{application="loyalty-core-service",outcome="SUCCESS"}'
+        values: "0+95x120"
+      - series: 'http_server_requests_seconds_count{application="loyalty-core-service",outcome="SERVER_ERROR"}'
+        values: "0+5x60 300x60"
+    alert_rule_test:
+      - eval_time: 75m
+        alertname: PulseAvailabilityFastBurn
+        exp_alerts: []
+
+  - name: A single dead letter opens a ticket
+    interval: 1m
+    input_series:
+      - series: 'rabbitmq_detailed_queue_messages_ready{queue="notifications.dlq"}'
+        values: "0x5 1x10"
+      - series: 'rabbitmq_detailed_queue_messages_ready{queue="notifications"}'
+        values: "50x15"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PulseDeadLetters
+        exp_alerts:
+          - exp_labels:
+              severity: ticket
+              queue: notifications.dlq
+            exp_annotations:
+              summary: 1 messages in notifications.dlq
+              runbook_url: https://github.com/spoutyfc/pulse-loyalty-platform/blob/main/infrastructure/observability/runbooks/dead-letters.md
+
+  - name: An outbox backlog seen by two instances is reported once
+    interval: 1m
+    input_series:
+      - series: 'loyalty_outbox_pending{transport="kafka",instance="a"}'
+        values: "600x20"
+      - series: 'loyalty_outbox_pending{transport="kafka",instance="b"}'
+        values: "600x20"
+      - series: 'loyalty_outbox_pending{transport="rabbitmq",instance="a"}'
+        values: "3x20"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PulseOutboxBacklog
+        exp_alerts:
+          - exp_labels:
+              severity: page
+              transport: kafka
+            exp_annotations:
+              summary: 600 committed messages are waiting for kafka
+              runbook_url: https://github.com/spoutyfc/pulse-loyalty-platform/blob/main/infrastructure/observability/runbooks/outbox-backlog.md
