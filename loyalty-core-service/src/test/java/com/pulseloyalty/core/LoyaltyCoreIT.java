@@ -6,9 +6,12 @@ import static org.awaitility.Awaitility.await;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.cloud.spanner.ErrorCode;
+import com.google.cloud.spanner.SpannerExceptionFactory;
 import com.pulseloyalty.commons.events.BonusAwardRequested;
 import com.pulseloyalty.commons.events.Topics;
 import com.pulseloyalty.commons.messaging.TaskRouting;
+import com.pulseloyalty.core.balance.SpannerBalanceStore;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -28,6 +31,8 @@ import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 import org.springframework.amqp.core.Binding;
 import org.springframework.amqp.core.BindingBuilder;
 import org.springframework.amqp.core.Queue;
@@ -55,6 +60,7 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.test.utils.KafkaTestUtils;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistrar;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.testcontainers.containers.RabbitMQContainer;
 import org.testcontainers.containers.SpannerEmulatorContainer;
 import org.testcontainers.kafka.KafkaContainer;
@@ -64,7 +70,11 @@ import org.testcontainers.utility.DockerImageName;
 /** Exercises the service against real Oracle, Spanner emulator, Kafka and RabbitMQ containers. */
 @SpringBootTest(
     webEnvironment = WebEnvironment.RANDOM_PORT,
-    properties = {"management.server.port=0", "spring.profiles.active=plain"})
+    properties = {
+      "management.server.port=0",
+      "spring.profiles.active=plain",
+      "pulse.spanner.read-timeout=5s"
+    })
 @AutoConfigureObservability
 @Import(LoyaltyCoreIT.Containers.class)
 @DirtiesContext
@@ -122,6 +132,7 @@ class LoyaltyCoreIT {
   @Autowired private KafkaTemplate<String, String> kafka;
   @Autowired private KafkaContainer kafkaContainer;
   @Autowired private ObjectMapper json;
+  @MockitoSpyBean private SpannerBalanceStore balances;
 
   @Test
   void purchaseReachesOracleKafkaAndSpanner() {
@@ -131,15 +142,9 @@ class LoyaltyCoreIT {
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
     assertThat(response.getBody().get("points").asLong()).isEqualTo(125);
-    await()
-        .atMost(Duration.ofSeconds(20))
-        .untilAsserted(
-            () -> {
-              JsonNode balance = get("/api/v1/members/" + member + "/balance");
-              assertThat(balance.get("source").asText()).isEqualTo("SPANNER");
-              assertThat(balance.get("pointsBalance").asLong()).isEqualTo(125);
-              assertThat(balance.get("ledgerVersion").asLong()).isEqualTo(1);
-            });
+    awaitProjectedVersion(member, 1);
+    assertThat(get("/api/v1/members/" + member + "/balance").get("pointsBalance").asLong())
+        .isEqualTo(125);
     ConsumerRecord<String, String> event = firstRecord(Topics.PURCHASES, member);
     assertThat(event.value()).contains("\"orderId\":\"order-" + member + "\"");
     assertThat(event.headers().lastHeader("eventId")).isNotNull();
@@ -246,6 +251,26 @@ class LoyaltyCoreIT {
     assertThat(record.value()).isEqualTo("{not json");
   }
 
+  /**
+   * Longer than the bounded retries, so a consumer that treats outages as bad records fails this.
+   */
+  @Test
+  void projectionCatchesUpAfterASpannerOutage() {
+    UUID member = enroll();
+    purchase(member, "key-1", "first-" + member, 1_000);
+    awaitProjectedVersion(member, 1);
+    Mockito.doThrow(SpannerExceptionFactory.newSpannerException(ErrorCode.UNAVAILABLE, "outage"))
+        .when(balances)
+        .apply(ArgumentMatchers.any());
+
+    purchase(member, "key-2", "second-" + member, 1_000);
+    Mockito.verify(balances, Mockito.timeout(30_000).atLeast(8))
+        .apply(ArgumentMatchers.argThat(event -> event.ledgerVersion() == 2));
+    Mockito.doCallRealMethod().when(balances).apply(ArgumentMatchers.any());
+
+    awaitProjectedVersion(member, 2);
+  }
+
   @Test
   void largeRedemptionQueuesAFraudReview() {
     UUID member = enroll();
@@ -329,6 +354,17 @@ class LoyaltyCoreIT {
 
     assertThat(duplicate.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
     assertThat(duplicate.getBody().get("code").asText()).isEqualTo("EMAIL_ALREADY_ENROLLED");
+  }
+
+  private void awaitProjectedVersion(UUID member, long version) {
+    await()
+        .atMost(Duration.ofSeconds(20))
+        .untilAsserted(
+            () -> {
+              JsonNode balance = get("/api/v1/members/" + member + "/balance");
+              assertThat(balance.get("source").asText()).isEqualTo("SPANNER");
+              assertThat(balance.get("ledgerVersion").asLong()).isEqualTo(version);
+            });
   }
 
   private UUID enroll() {
