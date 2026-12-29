@@ -1,0 +1,72 @@
+# Service level objectives for the two services that customers call directly.
+#
+#   Availability  99.9 % of requests over 30 days do not fail with a 5xx
+#   Latency       99 % of requests over 30 days finish within 300 ms
+#
+# Kubernetes probes are left out: their steady stream of fast successes would hide real errors.
+# GraphQL answers 200 even when a field fails, so BFF problems caused by a dependency show up as
+# that service's errors and in resilience4j_circuitbreaker_state.
+#
+# Alerts use two windows per burn rate (Google SRE Workbook, chapter 5): the long window proves
+# that the problem matters, the short one that it is still happening.
+groups:
+  - name: pulse-slo-recording
+    rules:
+      - record: pulse:http_error_ratio:rate5m
+        expr: >-
+          (sum by (application) (rate(http_server_requests_seconds_count{application=~"loyalty-.*",uri!~"/livez|/readyz",outcome="SERVER_ERROR"}[5m]))
+          or 0 * sum by (application) (rate(http_server_requests_seconds_count{application=~"loyalty-.*",uri!~"/livez|/readyz"}[5m])))
+          / sum by (application) (rate(http_server_requests_seconds_count{application=~"loyalty-.*",uri!~"/livez|/readyz"}[5m]))
+      - record: pulse:http_error_ratio:rate30m
+        expr: >-
+          (sum by (application) (rate(http_server_requests_seconds_count{application=~"loyalty-.*",uri!~"/livez|/readyz",outcome="SERVER_ERROR"}[30m]))
+          or 0 * sum by (application) (rate(http_server_requests_seconds_count{application=~"loyalty-.*",uri!~"/livez|/readyz"}[30m])))
+          / sum by (application) (rate(http_server_requests_seconds_count{application=~"loyalty-.*",uri!~"/livez|/readyz"}[30m]))
+      - record: pulse:http_error_ratio:rate1h
+        expr: >-
+          (sum by (application) (rate(http_server_requests_seconds_count{application=~"loyalty-.*",uri!~"/livez|/readyz",outcome="SERVER_ERROR"}[1h]))
+          or 0 * sum by (application) (rate(http_server_requests_seconds_count{application=~"loyalty-.*",uri!~"/livez|/readyz"}[1h])))
+          / sum by (application) (rate(http_server_requests_seconds_count{application=~"loyalty-.*",uri!~"/livez|/readyz"}[1h]))
+      - record: pulse:http_error_ratio:rate6h
+        expr: >-
+          (sum by (application) (rate(http_server_requests_seconds_count{application=~"loyalty-.*",uri!~"/livez|/readyz",outcome="SERVER_ERROR"}[6h]))
+          or 0 * sum by (application) (rate(http_server_requests_seconds_count{application=~"loyalty-.*",uri!~"/livez|/readyz"}[6h])))
+          / sum by (application) (rate(http_server_requests_seconds_count{application=~"loyalty-.*",uri!~"/livez|/readyz"}[6h]))
+      - record: pulse:http_slow_ratio:rate5m
+        expr: >-
+          1 - sum by (application) (rate(http_server_requests_seconds_bucket{application=~"loyalty-.*",uri!~"/livez|/readyz",le="0.3"}[5m]))
+          / sum by (application) (rate(http_server_requests_seconds_count{application=~"loyalty-.*",uri!~"/livez|/readyz"}[5m]))
+      - record: pulse:http_slow_ratio:rate1h
+        expr: >-
+          1 - sum by (application) (rate(http_server_requests_seconds_bucket{application=~"loyalty-.*",uri!~"/livez|/readyz",le="0.3"}[1h]))
+          / sum by (application) (rate(http_server_requests_seconds_count{application=~"loyalty-.*",uri!~"/livez|/readyz"}[1h]))
+
+  - name: pulse-slo-alerts
+    rules:
+      - alert: PulseAvailabilityFastBurn
+        # 14.4 x 0.1 % spends 2 % of the monthly error budget in one hour.
+        expr: pulse:http_error_ratio:rate1h > 0.0144 and pulse:http_error_ratio:rate5m > 0.0144
+        for: 2m
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $labels.application }} is failing {{ $value | humanizePercentage }} of requests"
+          runbook_url: &slo_runbook https://github.com/spoutyfc/pulse-loyalty-platform/blob/main/infrastructure/observability/runbooks/slo-burn.md
+      - alert: PulseAvailabilitySlowBurn
+        # 6 x 0.1 % spends 5 % of the monthly error budget in six hours.
+        expr: pulse:http_error_ratio:rate6h > 0.006 and pulse:http_error_ratio:rate30m > 0.006
+        for: 15m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.application }} is steadily spending its error budget"
+          runbook_url: *slo_runbook
+      - alert: PulseLatencyBurn
+        # 14.4 x 1 %
+        expr: pulse:http_slow_ratio:rate1h > 0.144 and pulse:http_slow_ratio:rate5m > 0.144
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of {{ $labels.application }} requests exceed 300 ms"
+          runbook_url: *slo_runbook

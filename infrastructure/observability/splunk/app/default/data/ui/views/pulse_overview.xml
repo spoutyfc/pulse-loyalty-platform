@@ -1,0 +1,52 @@
+<dashboard version="1.1" theme="light">
+  <label>PulseLoyalty overview</label>
+  <search id="ledger">
+    <query>index=pulse message="Ledger entry posted" | fields _time, entryType, points, memberId</query>
+    <earliest>-24h@h</earliest>
+    <latest>now</latest>
+  </search>
+  <row>
+    <panel>
+      <single>
+        <title>Active members, 24 h</title>
+        <search base="ledger"><query>stats dc(memberId) AS members</query></search>
+      </single>
+    </panel>
+    <panel>
+      <single>
+        <title>Net points issued, 24 h</title>
+        <search base="ledger"><query>stats sum(points) AS net</query></search>
+      </single>
+    </panel>
+    <panel>
+      <single>
+        <title>Fraud reviews, 24 h</title>
+        <search>
+          <query>index=pulse message="Fraud review opened" | stats count</query>
+          <earliest>-24h@h</earliest>
+          <latest>now</latest>
+        </search>
+      </single>
+    </panel>
+  </row>
+  <row>
+    <panel>
+      <chart>
+        <title>Points by type</title>
+        <search base="ledger"><query>timechart span=1h sum(points) BY entryType</query></search>
+        <option name="charting.chart">column</option>
+        <option name="charting.chart.stackMode">stacked</option>
+      </chart>
+    </panel>
+    <panel>
+      <chart>
+        <title>Warnings and errors by service</title>
+        <search>
+          <query>index=pulse level IN (WARN, ERROR) | timechart span=1h count BY service</query>
+          <earliest>-24h@h</earliest>
+          <latest>now</latest>
+        </search>
+      </chart>
+    </panel>
+  </row>
+</dashboard>

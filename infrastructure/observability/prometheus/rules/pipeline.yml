@@ -1,0 +1,46 @@
+# Alerts for the asynchronous parts, which request SLOs cannot see.
+groups:
+  - name: pulse-pipeline
+    rules:
+      - alert: PulseServiceDown
+        expr: up{job="pulse-services"} == 0
+        for: 2m
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $labels.instance }} cannot be scraped"
+          runbook_url: https://github.com/spoutyfc/pulse-loyalty-platform/blob/main/infrastructure/observability/runbooks/slo-burn.md
+      - alert: PulseOutboxBacklog
+        # Every instance reports the same table, hence max rather than sum.
+        expr: max by (transport) (loyalty_outbox_pending) > 500
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $value }} committed messages are waiting for {{ $labels.transport }}"
+          runbook_url: https://github.com/spoutyfc/pulse-loyalty-platform/blob/main/infrastructure/observability/runbooks/outbox-backlog.md
+      - alert: PulseDeadLetters
+        expr: max by (queue) (rabbitmq_detailed_queue_messages_ready{queue=~".*\\.dlq"}) > 0
+        for: 1m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $value }} messages in {{ $labels.queue }}"
+          runbook_url: https://github.com/spoutyfc/pulse-loyalty-platform/blob/main/infrastructure/observability/runbooks/dead-letters.md
+      - alert: PulseBalanceProjectionSlow
+        expr: >-
+          histogram_quantile(0.99, sum by (le) (rate(loyalty_balance_projection_lag_seconds_bucket[5m]))) > 5
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Balances reach Spanner {{ $value | humanizeDuration }} after the ledger commit (p99)"
+          runbook_url: &spanner_runbook https://github.com/spoutyfc/pulse-loyalty-platform/blob/main/infrastructure/observability/runbooks/spanner-degraded.md
+      - alert: PulseSpannerFallback
+        expr: sum(rate(loyalty_balance_fallback_total{reason="unavailable"}[5m])) > 0.1
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Balance reads are falling back to Oracle"
+          runbook_url: *spanner_runbook

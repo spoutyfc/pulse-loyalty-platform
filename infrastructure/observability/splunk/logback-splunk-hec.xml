@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  JSON to stdout plus batched delivery to a Splunk HTTP Event Collector.
+
+  Use it instead of the built-in logging configuration:
+    LOGGING_CONFIG=/etc/pulse/logback-splunk-hec.xml
+    SPLUNK_HEC_URL=https://splunk.example.com:8088
+    SPLUNK_HEC_TOKEN=...            (from a secret)
+    SPLUNK_INDEX=pulse              (optional)
+
+  SplunkHecAppender lives in platform-commons. It never blocks the application: if Splunk is slow
+  or down, events are dropped from the HEC stream and remain on stdout.
+-->
+<configuration>
+  <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+  <springProperty scope="context" name="service" source="spring.application.name" defaultValue="unknown"/>
+
+  <appender name="JSON" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+      <fieldNames>
+        <version>[ignore]</version>
+        <levelValue>[ignore]</levelValue>
+      </fieldNames>
+    </encoder>
+  </appender>
+
+  <appender name="SPLUNK_HEC" class="com.pulseloyalty.commons.logging.SplunkHecAppender">
+    <url>${SPLUNK_HEC_URL}</url>
+    <token>${SPLUNK_HEC_TOKEN}</token>
+    <index>${SPLUNK_INDEX:-pulse}</index>
+    <source>${service}</source>
+    <sourcetype>_json</sourcetype>
+    <batchSize>200</batchSize>
+    <flushIntervalMillis>1000</flushIntervalMillis>
+    <queueSize>8192</queueSize>
+    <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+      <fieldNames>
+        <version>[ignore]</version>
+        <levelValue>[ignore]</levelValue>
+      </fieldNames>
+    </encoder>
+  </appender>
+
+  <root level="INFO">
+    <appender-ref ref="JSON"/>
+    <appender-ref ref="SPLUNK_HEC"/>
+  </root>
+</configuration>
