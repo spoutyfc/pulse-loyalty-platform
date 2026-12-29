@@ -1,0 +1,43 @@
+version: 2
+updates:
+  - package-ecosystem: maven
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "build(deps)"
+    open-pull-requests-limit: 5
+    groups:
+      spring:
+        patterns: ["org.springframework*", "org.springdoc*"]
+      build-plugins:
+        patterns: ["*-maven-plugin"]
+    ignore:
+      # The platform stays on Spring Boot 3 for now; a major upgrade needs its own ADR.
+      - dependency-name: "org.springframework.boot:*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "ci(deps)"
+
+  - package-ecosystem: docker
+    directories: ["/loyalty-core-service", "/loyalty-bff-graphql", "/promo-engine-service", "/notification-worker"]
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "build(deps)"
+    ignore:
+      # Java 21 is the target; see the enforcer rule in pom.xml.
+      - dependency-name: "eclipse-temurin"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: terraform
+    directory: /infrastructure/gcp
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "build(deps)"
