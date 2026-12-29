@@ -131,10 +131,9 @@ class TransactionController {
       @RequestParam(required = false) @Min(1) Long cursor,
       @RequestParam(defaultValue = "20") @Min(1) @Max(100) int limit) {
     long before = cursor == null ? Long.MAX_VALUE : cursor;
-    var entries = transactions.history(memberId, before, limit + 1);
-    boolean hasMore = entries.size() > limit;
-    var page = entries.stream().limit(limit).map(LedgerEntryResponse::of).toList();
-    return new HistoryPage(page, hasMore ? page.getLast().ledgerVersion() : null);
+    var entries = transactions.history(memberId, before, limit);
+    var items = entries.map(LedgerEntryResponse::of).getContent();
+    return new HistoryPage(items, entries.hasNext() ? items.getLast().ledgerVersion() : null);
   }
 
   private static ResponseEntity<TransactionReceipt> respond(Outcome<TransactionReceipt> outcome) {
