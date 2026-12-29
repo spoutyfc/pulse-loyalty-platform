@@ -1,0 +1,119 @@
+scalar DateTime
+scalar Long
+scalar UUID
+
+type Query {
+  "A member, or null with a NOT_FOUND error."
+  member(id: UUID!): Member
+  "Promotions running now, highest priority first."
+  activePromotions(tier: Tier): [Promotion!]
+}
+
+type Mutation {
+  enrollMember(input: EnrollMemberInput!): Member!
+  "Earns points for an order. Safe to retry with the same idempotencyKey."
+  recordPurchase(input: RecordPurchaseInput!): TransactionReceipt!
+  "Spends points on a reward. Safe to retry with the same idempotencyKey."
+  redeemPoints(input: RedeemPointsInput!): TransactionReceipt!
+}
+
+type Member {
+  id: UUID!
+  email: String!
+  firstName: String!
+  lastName: String!
+  tier: Tier!
+  enrolledAt: DateTime!
+  "Null, with an error, if the balance cannot be read."
+  balance: Balance
+  "Ledger entries, newest first. Pass nextCursor as after to get the following page."
+  transactions(first: Int = 20, after: Long): TransactionPage
+  "Promotions open to this member's tier. Null, with an error, if they cannot be read."
+  activePromotions: [Promotion!]
+}
+
+type Balance {
+  points: Long!
+  lifetimePoints: Long!
+  "Increases with every ledger entry. Compare it with a receipt to detect a stale read."
+  ledgerVersion: Long!
+  asOf: DateTime!
+}
+
+type TransactionPage {
+  items: [Transaction!]!
+  nextCursor: Long
+}
+
+type Transaction {
+  id: UUID!
+  type: TransactionType!
+  points: Long!
+  balanceAfter: Long!
+  description: String!
+  occurredAt: DateTime!
+}
+
+type TransactionReceipt {
+  transactionId: UUID!
+  type: TransactionType!
+  points: Long!
+  balanceAfter: Long!
+  ledgerVersion: Long!
+  tier: Tier!
+  occurredAt: DateTime!
+}
+
+type Promotion {
+  code: ID!
+  name: String!
+  description: String!
+  validTo: DateTime!
+}
+
+enum Tier {
+  BRONZE
+  SILVER
+  GOLD
+  PLATINUM
+}
+
+enum TransactionType {
+  EARN
+  BONUS
+  BURN
+}
+
+enum PurchaseChannel {
+  STORE
+  WEB
+  MOBILE
+}
+
+input EnrollMemberInput {
+  email: String!
+  firstName: String!
+  lastName: String!
+}
+
+input RecordPurchaseInput {
+  memberId: UUID!
+  idempotencyKey: String!
+  orderId: String!
+  channel: PurchaseChannel!
+  currency: String! = "USD"
+  items: [PurchaseItemInput!]!
+}
+
+input PurchaseItemInput {
+  sku: String!
+  quantity: Int!
+  unitPriceCents: Long!
+}
+
+input RedeemPointsInput {
+  memberId: UUID!
+  idempotencyKey: String!
+  points: Long!
+  rewardCode: String!
+}

@@ -1,0 +1,54 @@
+spring:
+  application:
+    name: loyalty-bff-graphql
+  config:
+    import: classpath:pulse-defaults.yml
+  graphql:
+    graphiql:
+      enabled: ${GRAPHIQL_ENABLED:false}
+    schema:
+      introspection:
+        enabled: ${GRAPHQL_INTROSPECTION_ENABLED:true}
+  http:
+    client:
+      connect-timeout: 1s
+      read-timeout: 3s
+
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 3
+        # A 4xx is the caller's mistake, not a sign of an unhealthy service.
+        ignore-exceptions:
+          - com.pulseloyalty.bff.client.DownstreamRejectedException
+    instances:
+      core:
+        base-config: default
+      promotions:
+        base-config: default
+  retry:
+    configs:
+      default:
+        max-attempts: 3
+        wait-duration: 100ms
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 3
+        retry-exceptions:
+          - com.pulseloyalty.bff.client.DownstreamUnavailableException
+    instances:
+      core:
+        base-config: default
+      promotions:
+        base-config: default
+
+pulse:
+  bff:
+    core-url: ${CORE_SERVICE_URL:http://localhost:8080}
+    promo-url: ${PROMO_SERVICE_URL:http://localhost:8080}
+    max-query-depth: 10
+    max-query-complexity: 100
