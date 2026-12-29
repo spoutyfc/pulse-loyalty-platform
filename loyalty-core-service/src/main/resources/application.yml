@@ -1,0 +1,74 @@
+spring:
+  application:
+    name: loyalty-core-service
+  config:
+    import: classpath:pulse-defaults.yml
+  datasource:
+    url: ${ORACLE_URL:jdbc:oracle:thin:@//localhost:1521/FREEPDB1}
+    username: ${ORACLE_USERNAME:loyalty}
+    password: ${ORACLE_PASSWORD:loyalty}
+    hikari:
+      maximum-pool-size: ${ORACLE_POOL_SIZE:20}
+      connection-timeout: 3000
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      # Milliseconds a transaction waits for another writer on the same member.
+      jakarta.persistence.lock.timeout: 3000
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+        delivery.timeout.ms: 10000
+        request.timeout.ms: 5000
+        linger.ms: 5
+    consumer:
+      auto-offset-reset: earliest
+    listener:
+      ack-mode: record
+      observation-enabled: true
+    template:
+      observation-enabled: true
+  rabbitmq:
+    addresses: ${RABBITMQ_ADDRESSES:amqp://localhost:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+      observation-enabled: true
+
+management:
+  observations:
+    enable:
+      # The outbox poll would otherwise produce ten empty traces per second.
+      tasks.scheduled.execution: false
+  endpoint:
+    health:
+      group:
+        # Only Oracle takes the pod out of rotation. The outbox absorbs broker outages and
+        # balance reads fall back to Oracle when Spanner is down.
+        readiness:
+          include: readinessState,db
+
+pulse:
+  outbox:
+    poll-interval: 200ms
+    batch-size: 200
+    send-timeout: 15s
+  retention:
+    published-outbox: 7d
+    idempotency-keys: 30d
+  redemption:
+    fraud-review-threshold: 10000
+  spanner:
+    project-id: ${SPANNER_PROJECT_ID:pulse-local}
+    instance-id: ${SPANNER_INSTANCE_ID:loyalty}
+    database-id: ${SPANNER_DATABASE_ID:loyalty-balances}
+    emulator-host: ${SPANNER_EMULATOR_HOST:}
+    read-timeout: 800ms
