@@ -28,6 +28,7 @@
     <module>platform-commons</module>
     <module>loyalty-core-service</module>
     <module>promo-engine-service</module>
+    <module>notification-worker</module>
   </modules>
 
   <properties>

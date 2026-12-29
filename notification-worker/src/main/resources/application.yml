@@ -1,0 +1,33 @@
+spring:
+  application:
+    name: notification-worker
+  config:
+    import: classpath:pulse-defaults.yml
+  rabbitmq:
+    addresses: ${RABBITMQ_ADDRESSES:amqp://localhost:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+      observation-enabled: true
+    listener:
+      simple:
+        observation-enabled: true
+        concurrency: 2
+        max-concurrency: 8
+        prefetch: 20
+
+management:
+  endpoint:
+    health:
+      group:
+        readiness:
+          include: readinessState,rabbit
+
+pulse:
+  retry:
+    # One retry queue per delay. After the last one a task goes to its dead-letter queue.
+    # RabbitMQ rejects changes to an existing queue's TTL: rename or delete the queue first.
+    delays: 5s,30s,2m
