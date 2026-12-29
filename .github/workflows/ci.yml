@@ -55,6 +55,11 @@ jobs:
           mkdir -p "$HOME/bin" && echo "$HOME/bin" >> "$GITHUB_PATH"
           curl -fsSL "https://github.com/yannh/kubeconform/releases/download/$KUBECONFORM_VERSION/kubeconform-linux-amd64.tar.gz" | tar -xz -C "$HOME/bin" kubeconform
           curl -fsSL "https://github.com/okd-project/okd/releases/download/$OKD_VERSION/openshift-client-linux-$OKD_VERSION.tar.gz" | tar -xz -C "$HOME/bin" oc
+      - name: Cache Kubernetes schemas
+        uses: actions/cache@v4
+        with:
+          path: target/schemas
+          key: schemas-${{ hashFiles('scripts/validate-config.sh') }}
       - run: ./scripts/validate-config.sh
 
   end-to-end:
