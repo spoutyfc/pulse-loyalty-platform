@@ -52,7 +52,7 @@ JSON
 
 ## Security
 
-Under **Settings > Advanced Security**, turn on private vulnerability reporting (SECURITY.md links to it), Dependabot alerts, secret scanning and push protection. Leave CodeQL's default setup off, because the workflow replaces it.
+Under **Settings > Advanced Security**, turn on the dependency graph first: the Dependency review check fails without it. Then turn on private vulnerability reporting (SECURITY.md links to it), Dependabot alerts, secret scanning and push protection. Leave CodeQL's default setup off, because the workflow replaces it.
 
 ## Staging
 
@@ -76,6 +76,7 @@ Create an environment named `staging` and restrict it to `main`. The images on G
 ## Checklist
 
 - [ ] Description, topics and merge settings
+- [ ] Dependency graph on
 - [ ] CI green on `main`, and badges showing it
 - [ ] Ruleset active on `main`
 - [ ] Private vulnerability reporting and secret scanning
